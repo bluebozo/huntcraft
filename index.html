@@ -57,12 +57,12 @@
     color: rgba(255,255,255,.75); text-shadow: 1px 1px 0 #000;
   }
 
-  #weapon {
+  #weapon, #bow {
     display: flex; flex-direction: column; align-items: center; gap: 4px;
     opacity: .38; transition: opacity .2s ease;
   }
-  #weapon.owned { opacity: 1; }
-  #weapon .wslot {
+  #weapon.owned, #bow.owned { opacity: 1; }
+  #weapon .wslot, #bow .wslot {
     position: relative; width: 52px; height: 52px; border-radius: 3px;
     background: rgba(255,255,255,.07);
     border: 2px solid rgba(0,0,0,.40);
@@ -73,12 +73,22 @@
     border-color: #ffd36b;
     box-shadow: 0 0 12px rgba(255,209,102,.55), inset 0 0 0 1px rgba(255,255,255,.10);
   }
-  #weapon .wslot canvas { width: 42px; height: 42px; image-rendering: pixelated; pointer-events: none; }
-  #weapon .num {
+  #bow.equipped .wslot {
+    border-color: #a9e08b;
+    box-shadow: 0 0 12px rgba(150,220,120,.55), inset 0 0 0 1px rgba(255,255,255,.10);
+  }
+  #weapon .wslot canvas, #bow .wslot canvas { width: 42px; height: 42px; image-rendering: pixelated; pointer-events: none; }
+  #weapon .num, #bow .num {
     position: absolute; top: 0; left: 3px; font-size: 10px; font-weight: 700;
     color: rgba(255,255,255,.75); text-shadow: 1px 1px 0 #000;
   }
-  #weapon .label {
+  #bow .ammo {
+    position: absolute; right: 2px; bottom: 0; font-size: 11px; font-weight: 700;
+    letter-spacing: -.3px; color: #ffe08a;
+    text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+  }
+  #bow.empty .ammo { color: #ff8f8f; }
+  #weapon .label, #bow .label {
     font-size: 9px; font-weight: 700; letter-spacing: 1px;
     color: #e7d59a; text-shadow: 1px 1px 0 rgba(0,0,0,.85);
   }
@@ -97,6 +107,22 @@
     0%   { transform: rotate(-32deg) translate(0, 0) scale(1); }
     45%  { transform: rotate(-78deg) translate(-10px, -8px) scale(1.03); }
     100% { transform: rotate(-32deg) translate(0, 0) scale(1); }
+  }
+
+  #heldbow {
+    position: absolute; right: 8.5vw; bottom: 2.4vh;
+    width: min(190px, 21vw); height: auto;
+    image-rendering: pixelated; pointer-events: none; opacity: 0;
+    transform: rotate(6deg); transform-origin: 50% 75%;
+    filter: drop-shadow(0 0 12px rgba(150,220,120,.25)) drop-shadow(0 10px 12px rgba(0,0,0,.45));
+    transition: opacity .18s ease;
+  }
+  #heldbow.show { opacity: .98; }
+  #heldbow.fire { animation: bowfire .26s ease-out; }
+  @keyframes bowfire {
+    0%   { transform: rotate(6deg) translate(0, 0) scale(1); }
+    35%  { transform: rotate(2deg) translate(10px, 4px) scale(1.04); }
+    100% { transform: rotate(6deg) translate(0, 0) scale(1); }
   }
 
   #blockname {
@@ -192,6 +218,7 @@
   <div id="vignette"></div>
   <div id="wateroverlay"></div>
   <canvas id="heldsword" width="32" height="32"></canvas>
+  <canvas id="heldbow" width="64" height="64"></canvas>
   <div id="crosshair"></div>
   <div id="hud"></div>
   <div id="blockname"></div>
@@ -200,6 +227,10 @@
     <div id="weapon" title="Sword">
       <div class="wslot" id="weaponslot"><span class="num">V</span></div>
       <div class="label">SWORD</div>
+    </div>
+    <div id="bow" title="Bow">
+      <div class="wslot" id="bowslot"><span class="num">B</span><span class="ammo" id="bowammo">70</span></div>
+      <div class="label">BOW</div>
     </div>
   </div>
 </div>
@@ -219,11 +250,12 @@
       <div><kbd>Mouse</kbd><span>Look around</span></div>
       <div><kbd>Space</kbd><span>Jump / swim up</span></div>
       <div><kbd>Shift</kbd><span>Sprint (or fly down)</span></div>
-      <div><kbd>Left click</kbd><span>Break block / swing sword</span></div>
+      <div><kbd>Left click</kbd><span>Break block / attack / shoot</span></div>
       <div><kbd>Right click</kbd><span>Place block</span></div>
       <div><kbd>Middle click</kbd><span>Pick block</span></div>
       <div><kbd>1 &ndash; 9 / Wheel</kbd><span>Select block</span></div>
       <div><kbd>V</kbd><span>Draw / sheathe sword</span></div>
+      <div><kbd>B</kbd><span>Draw / sheathe bow</span></div>
       <div><kbd>F</kbd><span>Toggle flying</span></div>
       <div><kbd>R</kbd><span>Respawn</span></div>
       <div><kbd>M</kbd><span>Mute audio</span></div>
@@ -561,6 +593,109 @@ function makeZombieCanvas() {
       put(x, y, 0, 0, 0, 0);
     }
   }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+// 32 x 32 pixel-art bow sprite, used for the slot icon and the held view.
+function makeBowCanvas() {
+  const S = 32;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const ctx = cv.getContext("2d");
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+
+  const put = (x, y, r, g, b, a) => {
+    x |= 0; y |= 0;
+    if (x < 0 || y < 0 || x >= S || y >= S) return;
+    const o = (y * S + x) * 4;
+    d[o] = clamp(r | 0, 0, 255);
+    d[o + 1] = clamp(g | 0, 0, 255);
+    d[o + 2] = clamp(b | 0, 0, 255);
+    d[o + 3] = clamp(a === undefined ? 255 : a | 0, 0, 255);
+  };
+
+  const disc = (cx, cy, rad, r, g, b) => {
+    for (let y = Math.floor(cy - rad); y <= Math.ceil(cy + rad); y++) {
+      for (let x = Math.floor(cx - rad); x <= Math.ceil(cx + rad); x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy <= rad * rad) put(x, y, r, g, b, 255);
+      }
+    }
+  };
+
+  // Wooden limbs: a quadratic curve from the top tip to the bottom tip.
+  for (let i = 0; i <= 120; i++) {
+    const t = i / 120, omt = 1 - t;
+    const x = omt * omt * 12 + 2 * omt * t * 2 + t * t * 12;
+    const y = omt * omt * 3 + 2 * omt * t * 16 + t * t * 29;
+    const grain = hash2(i, 3, 917) > 0.72 ? 16 : 0;
+    disc(x, y, 1.15, 142 + grain, 99 + grain * 0.7, 55 + grain * 0.4);
+  }
+  // Darker inner edge for a little depth.
+  for (let i = 0; i <= 120; i += 4) {
+    const t = i / 120, omt = 1 - t;
+    const x = omt * omt * 12 + 2 * omt * t * 2 + t * t * 12;
+    const y = omt * omt * 3 + 2 * omt * t * 16 + t * t * 29;
+    put(x + 1.4, y, 96, 64, 34, 255);
+  }
+  // Leather grip at the belly.
+  for (let y = 13; y <= 18; y++) {
+    for (let x = 4; x <= 9; x++) {
+      if (y === 13 || y === 18) put(x, y, 78, 52, 30, 255);
+      else put(x, y, 54, 36, 22, 255);
+    }
+  }
+  // String between the tips.
+  for (let y = 3; y <= 29; y++) {
+    put(12, y, 224, 224, 208, 255);
+    if (y % 6 === 0) put(11, y, 196, 196, 182, 255);
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+// 16 x 16 arrow sprite, pointing to the right.
+function makeArrowCanvas() {
+  const S = 16;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const ctx = cv.getContext("2d");
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+
+  const put = (x, y, r, g, b, a) => {
+    x |= 0; y |= 0;
+    if (x < 0 || y < 0 || x >= S || y >= S) return;
+    const o = (y * S + x) * 4;
+    d[o] = clamp(r | 0, 0, 255);
+    d[o + 1] = clamp(g | 0, 0, 255);
+    d[o + 2] = clamp(b | 0, 0, 255);
+    d[o + 3] = clamp(a === undefined ? 255 : a | 0, 0, 255);
+  };
+
+  // Shaft.
+  for (let x = 3; x <= 12; x++) {
+    put(x, 7, 154, 112, 66, 255);
+    put(x, 8, 116, 80, 44, 255);
+  }
+  // Fletching.
+  for (let x = 1; x <= 4; x++) {
+    put(x, 5, 208, 70, 58, 255);
+    put(x, 6, 232, 220, 200, 255);
+    put(x, 9, 232, 220, 200, 255);
+    put(x, 10, 208, 70, 58, 255);
+  }
+  // Metal head.
+  for (let x = 11; x <= 15; x++) {
+    const spread = x <= 13 ? 2 : 1;
+    for (let y = 8 - spread; y <= 7 + spread; y++) {
+      put(x, y, x <= 13 ? 210 : 188, x <= 13 ? 214 : 194, x <= 13 ? 220 : 204, 255);
+    }
+  }
+
   ctx.putImageData(img, 0, 0);
   return cv;
 }
@@ -1029,6 +1164,7 @@ let sceneProg = null, skyProg = null, lineProg = null;
 let sceneLocs = {}, skyLocs = {}, lineLocs = {};
 let atlasTexture = null;
 let zombieTexture = null;
+let arrowTexture = null;
 let smokeTexture = null;
 let skyBuffer = null, lineBuffer = null;
 let aScenePos = -1, aSceneUV = -1, aSceneLight = -1;
@@ -1097,6 +1233,14 @@ function initGL() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  arrowTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, arrowTexture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, arrowCanvas);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
   smokeTexture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, smokeTexture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, smokeCanvas);
@@ -1130,6 +1274,8 @@ function initGL() {
 
 const atlasCanvas = makeAtlasCanvas();
 const zombieCanvas = makeZombieCanvas();
+const bowCanvas = makeBowCanvas();
+const arrowCanvas = makeArrowCanvas();
 const smokeCanvas = makeSmokeCanvas();
 
 function uploadGeometry(oldMesh, geo) {
@@ -1248,6 +1394,12 @@ const player = {
 let swordOwned = false;
 let swordEquipped = false;
 let swordPickup = null;
+
+const MAX_ARROWS = 70;
+let arrows = MAX_ARROWS;
+let bowEquipped = false;
+let arrowCooldown = 0;
+const arrowShots = [];
 
 const zombies = [];
 const ZHW = 0.30, ZPH = 1.80;
@@ -1505,7 +1657,9 @@ function pickUpSword() {
   swordPickup = null;
   swordOwned = true;
   swordEquipped = true;
+  bowEquipped = false;
   refreshWeaponSlot();
+  refreshBowSlot();
   updateHeldSword();
   hudTimer = 0;
   updateHud(0);
@@ -1520,7 +1674,9 @@ function toggleSword() {
     return;
   }
   swordEquipped = !swordEquipped;
+  if (swordEquipped) bowEquipped = false;
   refreshWeaponSlot();
+  refreshBowSlot();
   updateHeldSword();
   hudTimer = 0;
   updateHud(0);
@@ -1535,6 +1691,118 @@ function swingSword() {
   heldSwordEl.classList.add("swing");
   sfxSwordSwing();
   swordHitZombies();
+}
+
+// ============================================================
+//  Bow & arrows
+// ============================================================
+function toggleBow() {
+  bowEquipped = !bowEquipped;
+  if (bowEquipped) swordEquipped = false;
+  refreshWeaponSlot();
+  refreshBowSlot();
+  updateHeldSword();
+  hudTimer = 0;
+  updateHud(0);
+  sfxSelect();
+  if (bowEquipped) {
+    showBlockName(arrows > 0 ? "Bow: drawn \u2014 " + arrows + " arrows" : "Bow: drawn \u2014 out of arrows");
+  } else {
+    showBlockName("Bow: sheathed");
+  }
+}
+
+function shootArrow() {
+  if (!bowEquipped) return false;
+  if (arrows <= 0) {
+    mining = false;
+    showBlockName("Out of arrows \u2014 70 more at nightfall");
+    sfxClick();
+    return false;
+  }
+  if (arrowCooldown > 0) return true;
+
+  arrowCooldown = 0.38;
+  arrows--;
+  updateBowAmmo();
+
+  const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+  const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+  const fx = sy * cp, fy = sp, fz = -cy * cp;
+  const eyeY = player.y + EYE;
+  arrowShots.push({
+    x: player.x + fx * 0.55,
+    y: eyeY + fy * 0.55 - 0.08,
+    z: player.z + fz * 0.55,
+    vx: fx * 34,
+    vy: fy * 34 + 0.9,
+    vz: fz * 34,
+    life: 6
+  });
+
+  heldBowEl.classList.remove("fire");
+  void heldBowEl.offsetWidth;
+  heldBowEl.classList.add("fire");
+  sfxBowShoot();
+  hudTimer = 0;
+  return true;
+}
+
+function updateArrowShots(dt) {
+  if (arrowCooldown > 0) arrowCooldown = Math.max(0, arrowCooldown - dt);
+
+  for (let i = arrowShots.length - 1; i >= 0; i--) {
+    const a = arrowShots[i];
+    a.life -= dt;
+    if (a.life <= 0) { arrowShots.splice(i, 1); continue; }
+
+    a.vy -= 22 * dt;
+    const speed = Math.hypot(a.vx, a.vy, a.vz);
+    const steps = Math.max(1, Math.ceil(speed * dt / 0.22));
+    const sdt = dt / steps;
+    let dead = false;
+
+    for (let s = 0; s < steps && !dead; s++) {
+      a.x += a.vx * sdt;
+      a.y += a.vy * sdt;
+      a.z += a.vz * sdt;
+
+      // Zombie hit test: a forgiving vertical capsule around the sprite.
+      for (let j = zombies.length - 1; j >= 0; j--) {
+        const z = zombies[j];
+        if (z.burn >= 0) continue;
+        const dx = a.x - z.x, dz = a.z - z.z;
+        if (dx * dx + dz * dz < 0.46 * 0.46 && a.y > z.y - 0.25 && a.y < z.y + ZPH + 0.25) {
+          z.hp -= 1;
+          vaporizeZombie(z, false);
+          if (z.hp <= 0) {
+            vaporizeZombie(z, true);
+            zombies.splice(j, 1);
+            sfxZombieVaporize(z.x, z.z);
+          } else {
+            sfxZombieHurt(z.x, z.z);
+          }
+          sfxArrowHit(a.x, a.y, a.z);
+          dead = true;
+          break;
+        }
+      }
+      if (dead) break;
+
+      if (a.y < 0) { dead = true; break; }
+      const bx = Math.floor(a.x), by = Math.floor(a.y), bz = Math.floor(a.z);
+      if (by < WORLD_H) {
+        const id = getBlock(bx, by, bz);
+        if (id !== AIR && id !== WATER) {
+          spawnBreakBurst(bx, by, bz, id);
+          sfxArrowHit(a.x, a.y, a.z);
+          dead = true;
+        }
+      }
+    }
+
+    if (dead) arrowShots.splice(i, 1);
+  }
 }
 
 // ============================================================
@@ -1695,7 +1963,14 @@ function updateZombies(dt) {
   const nightNow = skyState.elev < -0.035;
   if (nightNow !== zombieNightActive) {
     zombieNightActive = nightNow;
-    showBlockName(nightNow ? "Night falls \u2014 zombies are rising" : "The sun rises \u2014 zombies vaporize");
+    if (nightNow) {
+      arrows = MAX_ARROWS;
+      updateBowAmmo();
+      sfxArrowsRefill();
+      showBlockName("Night falls \u2014 70 arrows, zombies are rising");
+    } else {
+      showBlockName("The sun rises \u2014 zombies vaporize");
+    }
   }
 
   if (nightNow) {
@@ -1912,7 +2187,11 @@ const hotbarEl = document.getElementById("hotbar");
 const blockNameEl = document.getElementById("blockname");
 const weaponEl = document.getElementById("weapon");
 const weaponslotEl = document.getElementById("weaponslot");
+const bowEl = document.getElementById("bow");
+const bowslotEl = document.getElementById("bowslot");
+const bowAmmoEl = document.getElementById("bowammo");
 const heldSwordEl = document.getElementById("heldsword");
+const heldBowEl = document.getElementById("heldbow");
 let blockNameTimer = 0;
 let blockNameVisible = false;
 
@@ -1923,6 +2202,15 @@ function makeIcon(tile) {
   ctx.imageSmoothingEnabled = false;
   const col = tile & 3, row = tile >> 2;
   ctx.drawImage(atlasCanvas, col * TILE_PX, row * TILE_PX, TILE_PX, TILE_PX, 0, 0, 32, 32);
+  return cv;
+}
+
+function makeCanvasIcon(src, size) {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = size;
+  const ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, size, size);
   return cv;
 }
 
@@ -1971,8 +2259,30 @@ function refreshWeaponSlot() {
   weaponEl.classList.toggle("equipped", swordOwned && swordEquipped);
 }
 
+function refreshBowSlot() {
+  if (!bowEl || !bowslotEl) return;
+  const old = bowslotEl.querySelector("canvas");
+  if (old) old.remove();
+  bowslotEl.insertBefore(makeCanvasIcon(bowCanvas, 32), bowslotEl.firstChild);
+  bowslotEl.title = bowEquipped ? "Bow (drawn)" : "Bow (sheathed)";
+  bowEl.classList.add("owned");
+  bowEl.classList.toggle("equipped", bowEquipped);
+  updateBowAmmo();
+}
+
+function updateBowAmmo() {
+  if (bowAmmoEl) bowAmmoEl.textContent = String(arrows);
+  if (bowEl) {
+    bowEl.classList.toggle("empty", arrows <= 0);
+    if (bowslotEl) {
+      bowslotEl.title = (bowEquipped ? "Bow (drawn)" : "Bow (sheathed)") + " \u2014 " + arrows + " arrows";
+    }
+  }
+}
+
 function updateHeldSword() {
   if (heldSwordEl) heldSwordEl.classList.toggle("show", swordOwned && swordEquipped);
+  if (heldBowEl) heldBowEl.classList.toggle("show", bowEquipped);
 }
 
 function initSwordUI() {
@@ -1990,7 +2300,17 @@ function initSwordUI() {
     }
     heldSwordEl.addEventListener("animationend", () => heldSwordEl.classList.remove("swing"));
   }
+  if (heldBowEl) {
+    const ctx = heldBowEl.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, heldBowEl.width, heldBowEl.height);
+      ctx.drawImage(bowCanvas, 0, 0, heldBowEl.width, heldBowEl.height);
+    }
+    heldBowEl.addEventListener("animationend", () => heldBowEl.classList.remove("fire"));
+  }
   refreshWeaponSlot();
+  refreshBowSlot();
   updateHeldSword();
 }
 
@@ -2293,6 +2613,31 @@ function sfxSwordSwing() {
     freq: 1800, freqEnd: 500
   });
   toneHit({ dur: 0.08, gain: 0.02, type: "sine", freq: 620, freqEnd: 380 });
+}
+
+function sfxBowShoot() {
+  noiseHit({
+    dur: 0.12, gain: 0.06, type: "bandpass", q: 1.4, rate: 1.1,
+    freq: 1500, freqEnd: 320
+  });
+  toneHit({ dur: 0.1, gain: 0.045, type: "triangle", freq: 280, freqEnd: 120 });
+  toneHit({ dur: 0.05, gain: 0.028, type: "sine", freq: 1750, freqEnd: 900, delay: 0.014 });
+}
+
+function sfxArrowHit(x, y, z) {
+  if (!audioCtx || muted) return;
+  const pan = panFor(x, z);
+  noiseHit({
+    dur: 0.09, gain: 0.055, type: "bandpass",
+    freq: 950, freqEnd: 420, q: 1.0, pan
+  });
+  toneHit({ dur: 0.06, gain: 0.035, type: "triangle", freq: 190, freqEnd: 95, pan });
+}
+
+function sfxArrowsRefill() {
+  toneHit({ dur: 0.09, gain: 0.05, type: "triangle", freq: 760, freqEnd: 1120 });
+  toneHit({ dur: 0.16, gain: 0.04, type: "sine", freq: 1120, freqEnd: 1560, delay: 0.06 });
+  noiseHit({ dur: 0.06, gain: 0.028, type: "bandpass", freq: 2400, q: 1.2, delay: 0.04 });
 }
 
 function sfxZombieGroan(x, z) {
@@ -2607,6 +2952,10 @@ function saveGame() {
         pickup: swordPickup
           ? { x: swordPickup.x, z: swordPickup.z, y: swordPickup.baseY }
           : null
+      },
+      bow: {
+        equipped: bowEquipped,
+        arrows: arrows
       }
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -2686,7 +3035,15 @@ function loadGame() {
       };
     }
     if (!swordOwned && !swordPickup) spawnSwordPickup();
+
+    const bw = data.bow;
+    bowEquipped = !!(bw && bw.equipped);
+    arrows = (bw && Number.isFinite(bw.arrows)) ? clamp(Math.floor(bw.arrows), 0, MAX_ARROWS) : MAX_ARROWS;
+    if (bowEquipped) swordEquipped = false;
+    arrowShots.length = 0;
+    arrowCooldown = 0;
     refreshWeaponSlot();
+    refreshBowSlot();
     updateHeldSword();
 
     particles.length = 0;
@@ -2701,6 +3058,7 @@ function loadGame() {
     stepDist = swimTimer = 0;
     bobPhase = 0;
     heldSwordEl.classList.remove("swing");
+    if (heldBowEl) heldBowEl.classList.remove("fire");
     player.vx = player.vy = player.vz = 0;
     player.onGround = false;
     player.inWater = false;
@@ -2790,6 +3148,9 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyV" && !e.repeat) {
     toggleSword();
   }
+  if (e.code === "KeyB" && !e.repeat) {
+    toggleBow();
+  }
   if (e.code === "KeyM" && !e.repeat) {
     setMuted(!muted);
     showBlockName(muted ? "Sound: OFF" : "Sound: ON");
@@ -2822,8 +3183,12 @@ document.addEventListener("mousedown", (e) => {
   if (e.button === 0) {
     mining = true;
     mineTimer = 0.20;
-    if (swordEquipped) swingSword();
-    breakBlock();
+    if (bowEquipped) {
+      shootArrow();
+    } else {
+      if (swordEquipped) swingSword();
+      breakBlock();
+    }
   } else if (e.button === 2) {
     placing = true;
     placeTimer = 0.20;
@@ -3022,6 +3387,76 @@ function drawSwordPickup(vp, right, up) {
   gl.uniform1f(sceneLocs.uCutout, 0.5);
   gl.drawElements(gl.TRIANGLES, 6, INDEX_TYPE, 6 * INDEX_ARRAY.BYTES_PER_ELEMENT);
 
+  gl.enable(gl.CULL_FACE);
+}
+
+// ============================================================
+//  Arrow projectile rendering
+// ============================================================
+let arrowVbo = null;
+let arrowIbo = null;
+
+function drawArrowShots(vp, right, up, forward) {
+  if (!arrowShots.length) return;
+  if (!arrowVbo) arrowVbo = gl.createBuffer();
+  if (!arrowIbo) arrowIbo = gl.createBuffer();
+
+  const verts = [];
+  const idx = [];
+  let vi = 0;
+
+  for (let i = 0; i < arrowShots.length; i++) {
+    const a = arrowShots[i];
+    const speed = Math.hypot(a.vx, a.vy, a.vz) || 1;
+    const dx = a.vx / speed, dy = a.vy / speed, dz = a.vz / speed;
+
+    // Cross the flight direction with the view direction to get a thin ribbon.
+    let sx = dy * forward[2] - dz * forward[1];
+    let sy = dz * forward[0] - dx * forward[2];
+    let sz = dx * forward[1] - dy * forward[0];
+    let sl = Math.hypot(sx, sy, sz);
+    if (sl < 0.001) {
+      sx = right[0]; sy = right[1]; sz = right[2];
+      sl = Math.hypot(sx, sy, sz) || 1;
+    }
+    const w = 0.055, half = 0.30;
+    const x0 = a.x - dx * half, y0 = a.y - dy * half, z0 = a.z - dz * half;
+    const x1 = a.x + dx * half, y1 = a.y + dy * half, z1 = a.z + dz * half;
+    sx = sx / sl * w; sy = sy / sl * w; sz = sz / sl * w;
+
+    const corners = [
+      [x0 - sx, y0 - sy, z0 - sz, 0, 0],
+      [x0 + sx, y0 + sy, z0 + sz, 0, 1],
+      [x1 + sx, y1 + sy, z1 + sz, 1, 1],
+      [x1 - sx, y1 - sy, z1 - sz, 1, 0]
+    ];
+    for (let c = 0; c < 4; c++) {
+      const q = corners[c];
+      verts.push(q[0], q[1], q[2], q[3], q[4], 1.4);
+    }
+    idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+    vi += 4;
+  }
+
+  gl.useProgram(sceneProg);
+  gl.uniformMatrix4fv(sceneLocs.uMVP, false, vp);
+  gl.uniform1f(sceneLocs.uCutout, 0.4);
+  gl.uniform1f(sceneLocs.uAlpha, 1.0);
+  gl.bindTexture(gl.TEXTURE_2D, arrowTexture);
+  gl.bindBuffer(gl.ARRAY_BUFFER, arrowVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW);
+  gl.enableVertexAttribArray(aScenePos);
+  gl.vertexAttribPointer(aScenePos, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(aSceneUV);
+  gl.vertexAttribPointer(aSceneUV, 2, gl.FLOAT, false, 24, 12);
+  gl.enableVertexAttribArray(aSceneLight);
+  gl.vertexAttribPointer(aSceneLight, 1, gl.FLOAT, false, 24, 20);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, arrowIbo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new INDEX_ARRAY(idx), gl.STREAM_DRAW);
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.drawElements(gl.TRIANGLES, idx.length, INDEX_TYPE, 0);
   gl.enable(gl.CULL_FACE);
 }
 
@@ -3329,6 +3764,10 @@ function render() {
   gl.depthMask(true);
   drawSwordPickup(vp, right, up);
 
+  // ---- arrows in flight ----
+  drawArrowShots(vp, right, up, forward);
+  gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+
   // ---- transparent geometry, back to front ----
   visible.sort((a, b) => b.dist - a.dist);
   gl.enable(gl.BLEND);
@@ -3377,7 +3816,7 @@ function updateHud(dt) {
   const mode = player.fly ? "FLYING" : player.inWater ? "SWIMMING" : "WALKING";
   const looking = target ? BLOCKS[target.id].name : "\u2014";
   const period = dayPhase < 0.5 ? "DAY" : "NIGHT";
-  const weapon = getSwordHint();
+  const weapon = bowEquipped ? "Bow (drawn)" : getSwordHint();
   const vaporizing = zombies.reduce((n, z) => n + (z.burn >= 0 ? 1 : 0), 0);
   hudEl.textContent =
     "FPS " + fps + "   " + mode + "\n" +
@@ -3385,8 +3824,9 @@ function updateHud(dt) {
     "Time " + formatWorldClock() + "   " + period + "\n" +
     "Looking at: " + looking + "\n" +
     "Weapon: " + weapon + "\n" +
+    "Arrows: " + arrows + " / " + MAX_ARROWS + "\n" +
     "Zombies: " + zombies.length + (vaporizing ? " (" + vaporizing + " vaporizing)" : "") + "\n" +
-    "F fly  \u00b7  V sword  \u00b7  R respawn  \u00b7  M mute  \u00b7  Esc pause";
+    "F fly  \u00b7  V sword  \u00b7  B bow  \u00b7  R respawn  \u00b7  M mute  \u00b7  Esc pause";
 }
 
 function getSwordHint() {
@@ -3437,11 +3877,17 @@ function loop(now) {
     updatePlayer(dt);
     updateZombies(dt);
     updateSwordPickup(dt);
+    updateArrowShots(dt);
 
     mineTimer -= dt;
     if (mining && mineTimer <= 0) {
-      mineTimer = 0.19;
-      breakBlock();
+      if (bowEquipped) {
+        mineTimer = 0.22;
+        shootArrow();
+      } else {
+        mineTimer = 0.19;
+        breakBlock();
+      }
     }
     placeTimer -= dt;
     if (placing && placeTimer <= 0) {
