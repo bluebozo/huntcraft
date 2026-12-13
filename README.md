@@ -18,7 +18,7 @@ CORE WORLD
 PLAYER AND CONTROLS
 - First-person mouse look using pointer lock. Clicking the Play/Resume button or the start background captures the mouse.
 - Player collision and gravity with a 0.3 block half-width, 1.8 block height, and 1.62 eye height. Include jumping, sprinting (Shift), swimming with buoyancy, fly mode, respawn, and void death.
-- Controls: WASD move, mouse look and break/place, Space jump or swim up, Shift sprint or fly down, left click break or swing the drawn sword, right click place, middle click pick block, 1-9 or mouse wheel select a hotbar slot, V draw or sheathe the sword, F toggle flying, R respawn, M mute audio, Esc pause.
+- Controls: WASD move, mouse look and break/place, Space jump or swim up, Shift sprint or fly down, left click break or swing/shoot the drawn weapon, right click place, middle click pick block, 1-9 or mouse wheel select a hotbar slot, V draw or sheathe the sword, B draw or sheathe the bow, F toggle flying, R respawn, M mute audio, Esc pause.
 - Use a 6.5-block raycast for block targeting. Draw a selection outline. Prevent placing blocks inside the player. Add particles when blocks break.
 - Hotbar: 9 slots, default grass, dirt, stone, cobblestone, sand, log, planks, leaves, glass. Generate canvas icons for each slot, show slot numbers and a selected highlight, and show a fading block-name notification when the selection changes or a block is picked.
 - HUD: FPS, movement mode, XYZ position, current target block, in-game clock with DAY/NIGHT indicator, a zombie count, and a short controls hint.
@@ -58,6 +58,12 @@ SWORD
 - While the sword is unclaimed, the HUD reports its distance and approximate direction so it is easy to find.
 - Store the sword's owned/equipped state and the unclaimed pickup position in saves. Old saves without sword data should spawn a fresh pickup near the loaded player.
 
+BOW
+- Add a bow weapon beside the sword in a second weapon slot. The bow is owned from the start and can be drawn or sheathed with B.
+- Show a pixel-art bow in first person and in the weapon slot, with an arrow counter and an empty-quiver warning.
+- Left click fires procedural arrows that arc with gravity, collide with terrain, and damage or vaporize zombies on hit. Arrows also make a bow twang and an impact sound.
+- Refill the quiver to exactly 70 arrows at every nightfall, announce the refill, and keep the count through save/load. Old saves without bow data default to a full quiver.
+
 ZOMBIES
 - Add Minecraft-style zombies that spawn only at night, on dry surface terrain near the player, avoiding water, trees, and the air above the surface.
 - Give them a pixel-art green-skinned billboard sprite with a teal tattered shirt and dark blue trousers. Make them shamble toward the player, step up single blocks, follow terrain with gravity and collision, and keep a little spacing so they do not stack.
@@ -78,7 +84,7 @@ SAVE / LOAD
 UI AND PRESENTATION
 - Start/pause overlay with a large Minecraft-style green title, a Play/Resume button, Save World/Load World buttons, a status line, a two-column controls list, and a seed/world information line.
 - Use a dark translucent panel, subtle blur, and green/stone-themed buttons. Keep the interface readable at 1280 x 720 and on smaller desktop windows.
-- Show a weapon slot with a V key hint beside the hotbar, and a first-person sword view when the sword is drawn.
+- Show sword and bow weapon slots with V and B key hints and ammo beside the hotbar, and a first-person weapon view when either is drawn.
 - Show “Generating world…” until generation and meshing are complete, then enable Play.
 - Keep the game responsive and smooth, targeting roughly 60 FPS in a normal desktop browser.
 
@@ -87,6 +93,7 @@ ACCEPTANCE CRITERIA
 - No console errors or uncaught page errors during load, play, save, load, audio initialization, the day/night transition, sword pickup, zombie spawning, or zombie vaporization.
 - Movement, collision, swimming, flying, respawn, breaking, placing, picking, hotbar selection, particles, and the HUD all work.
 - The sword visibly spawns on the surface, can be picked up, appears in the weapon slot, can be drawn or sheathed with V, swings on left click, can vaporize zombies, and persists through save/load.
+- The bow can be drawn or sheathed with B, fires arrows on left click, damages and vaporizes zombies, shows its ammo count, and refills to 70 arrows at each nightfall.
 - Zombies appear only on dry surface terrain at night, shamble and groan, are capped in number, and all vaporize with smoke when daylight returns.
 - Day and night visibly differ, the full cycle lasts 20 minutes, and the clock advances while playing.
 - Save/load round-trips the same block map and player state, and survives a page reload.
